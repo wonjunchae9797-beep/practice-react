@@ -19,15 +19,16 @@ const AnoEditForm = () => {
   const navigate = useNavigate();
   const { state } = useLocation();
 
+  // 1. 기존 파일 URL을 추적하기 위해 상태 객체 확장
   const [formData, setFormData] = useState({
     title: "",
     content: "",
     userName: "",
+    fileUrl: null,
   });
   const [file, setFile] = useState(null);
   const [error, setError] = useState("");
 
-  // 권한 확인 및 데이터 로딩
   useEffect(() => {
     if (!state?.verified || !state?.userPwd) {
       navigate(`/boards/${boardNo}`, { replace: true });
@@ -38,10 +39,10 @@ const AnoEditForm = () => {
 
   const fetchDetail = async () => {
     try {
-      // 수정: 데이터를 불러올 때는 GET 메서드 사용
       const response = await api.get(`/anoboards/${boardNo}`);
-      const { title, content, userName } = response.data.data;
-      setFormData({ title, content, userName });
+      // 2. 백엔드 응답에서 fileUrl(또는 파일명 관련 필드) 추출
+      const { title, content, userName, fileUrl } = response.data.data;
+      setFormData({ title, content, userName, fileUrl });
     } catch (err) {
       setError("데이터를 불러오는 데 실패했습니다.");
     }
@@ -58,7 +59,6 @@ const AnoEditForm = () => {
     }
 
     try {
-      // 수정: 파일 유무와 관계없이 항상 FormData 객체 사용
       const payload = new FormData();
       payload.append("userName", formData.userName);
       payload.append("userPwd", state.userPwd);
@@ -73,12 +73,17 @@ const AnoEditForm = () => {
         headers: { "Content-Type": "multipart/form-data" },
       };
 
-      // 수정: 데이터를 전송하여 수정할 때는 PATCH 메서드 사용
       await api.patch(`/anoboards/${boardNo}`, payload, config);
       navigate(`/boards/${boardNo}`);
     } catch (err) {
       setError("게시글 수정에 실패했습니다.");
     }
+  };
+
+  // URL에서 순수 파일명만 추출하기 위한 유틸리티 함수
+  const extractFileName = (url) => {
+    if (!url) return "";
+    return url.substring(url.lastIndexOf("/") + 1);
   };
 
   return (
@@ -102,6 +107,33 @@ const AnoEditForm = () => {
       </FormGroup>
       <FormGroup>
         <label>첨부파일 (새로 등록시 기존 파일 덮어쓰기)</label>
+
+        {/* 3. 기존 파일이 존재할 경우 조건부 렌더링으로 정보 표시 */}
+        {formData.fileUrl && (
+          <div
+            style={{
+              marginBottom: "10px",
+              fontSize: "14px",
+              color: "#3b82f6",
+              fontWeight: "500",
+            }}
+          >
+            현재 등록된 파일:{" "}
+            <a
+              href={
+                formData.fileUrl.startsWith("http")
+                  ? formData.fileUrl
+                  : `http://localhost${formData.fileUrl.startsWith("/") ? "" : "/"}${formData.fileUrl}`
+              }
+              target="_blank"
+              rel="noreferrer"
+              style={{ textDecoration: "underline", color: "inherit" }}
+            >
+              {extractFileName(formData.fileUrl) || "첨부파일 확인"}
+            </a>
+          </div>
+        )}
+
         <Input type="file" onChange={(e) => setFile(e.target.files[0])} />
       </FormGroup>
 
